@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>birthday_patch_v2.0.exe — For Meli</title>
+  <style>
+    /* =====================================================================
+       DESIGN TOKENS & RESET
+       Matte obsidian + terminal green + cyan + 2nd-dan metallic gold
+    ===================================================================== */
+    :root {
+      --bg-obsidian: #0b0f14;
+      --bg-panel: #111822;
+      --bg-panel-elevated: #16202e;
+      --border-subtle: #243244;
+      --green: #39ff14;
+      --green-dim: rgba(57, 255, 20, 0.14);
+      --cyan: #00e5ff;
+      --cyan-dim: rgba(0, 229, 255, 0.14);
+      --gold: #f5c542;
+      --gold-dark: #c9971d;
+      --gold-dim: rgba(245, 197, 66, 0.16);
+      --danger: #ff4d6d;
+      --danger-dim: rgba(255, 77, 109, 0.15);
+      --text-main: #edf2f7;
+      --text-muted: #94a3b8;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow-glow-green: 0 0 20px rgba(57, 255, 20, 0.25);
+      --shadow-glow-gold: 0 0 22px rgba(245, 197, 66, 0.28);
+      --shadow-glow-cyan: 0 0 20px rgba(0, 229, 255, 0.25);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100dvh;
+      background-color: var(--bg-obsidian);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    body {
+      background-image:
+        radial-gradient(circle at 15% 15%, rgba(0, 229, 255, 0.06), transparent 40%),
+        radial-gradient(circle at 85% 85%, rgba(57, 255, 20, 0.06), transparent 40%),
+        radial-gradient(circle at 50% 0%, rgba(245, 197, 66, 0.05), transparent 35%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 16px 14px 40px;
+    }
+
+    /* Subtle CRT scanline overlay (non-interactive) */
+    .scanlines {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 90;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.015) 0px,
+        rgba(255, 255, 255, 0.015) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+
+    /* Full-screen confetti canvas */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 80;
+    }
+
+    /* Comic spark overlay burst */
+    .spark-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 85;
+      background: radial-gradient(circle at 50% 45%, rgba(245, 197, 66, 0.35), rgba(255, 77, 109, 0.12) 45%, transparent 72%);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    .spark-flash.active {
+      opacity: 1;
+      animation: flashPulse 0.45s ease-out;
+    }
+
+    @keyframes flashPulse {
+      0% { opacity: 0.9; }
+      40% { opacity: 0.3; }
+      70% { opacity: 0.75; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      15% { transform: translate(-7px, 2px) rotate(-0.8deg); }
+      30% { transform: translate(7px, -2px) rotate(0.8deg); }
+      45% { transform: translate(-5px, -2px) rotate(-0.5deg); }
+      60% { transform: translate(5px, 2px) rotate(0.5deg); }
+      75% { transform: translate(-3px, 1px) rotate(-0.2deg); }
+      90% { transform: translate(3px, -1px) rotate(0.2deg); }
+    }
+    .shaking {
+      animation: shake 0.48s cubic-bezier(.36,.07,.19,.97) both;
+    }
+
+    /* =====================================================================
+       APP SHELL & TOP PROGRESS INDICATOR
+    ===================================================================== */
+    .app-container {
+      width: 100%;
+      max-width: 500px;
+      position: relative;
+      z-index: 10;
+    }
+
+    .progress-bar-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      background: rgba(17, 24, 34, 0.85);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      backdrop-filter: blur(6px);
+    }
+
+    .progress-label {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--cyan);
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .progress-steps {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      justify-content: flex-end;
+    }
+
+    .step-pill {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: rgba(255, 255, 255, 0.02);
+      transition: all 0.25s ease;
+    }
+
+    .step-pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      transition: all 0.25s ease;
+    }
+
+    .step-pill.active {
+      color: var(--gold);
+      border-color: rgba(245, 197, 66, 0.55);
+      background: var(--gold-dim);
+    }
+    .step-pill.active .dot {
+      background: var(--gold);
+      box-shadow: 0 0 8px var(--gold);
+    }
+
+    .step-pill.done {
+      color: var(--green);
+      border-color: rgba(57, 255, 20, 0.45);
+      background: var(--green-dim);
+    }
+    .step-pill.done .dot {
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+
+    /* =====================================================================
+       TERMINAL CARD CHROME
+    ===================================================================== */
+    .terminal-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+      display: none;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .terminal-card.visible {
+      display: block;
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .terminal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: #0d131b;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .window-dots {
+      display: flex;
+      gap: 6px;
+    }
+    .window-dots span {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .window-dots span:nth-child(1) { background: #ff5f56; }
+    .window-dots span:nth-child(2) { background: #f5c542; }
+    .window-dots span:nth-child(3) { background: #39ff14; }
+
+    .terminal-title {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      letter-spacing: 0.03em;
+    }
+
+    .terminal-body {
+      padding: 20px 18px 22px;
+    }
+
+    /* =====================================================================
+       TYPOGRAPHY & SHARED ELEMENTS
+    ===================================================================== */
+    .mono-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--gold);
+      background: var(--gold-dim);
+      border: 1px solid rgba(245, 197, 66, 0.45);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    h1, h2 {
+      margin: 0 0 8px;
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+    }
+    h1 {
+      font-size: 1.55rem;
+      font-weight: 800;
+    }
+    h2 {
+      font-size: 1.28rem;
+      font-weight: 700;
+    }
+    .subtitle {
+      margin: 0 0 16px;
+      color: var(--text-muted);
+      font-size: 0.94rem;
+    }
+
+    .belt-badge-wrap {
+      display: flex;
+      justify-content: center;
+      margin: 8px 0 18px;
+    }
+
+    /* Buttons (minimum 44px touch target) */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      min-height: 48px;
+      padding: 12px 18px;
+      border-radius: var(--radius-md);
+      font-family: var(--font-mono);
+      font-size: 0.92rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+      user-select: none;
+    }
+    .btn:active {
+      transform: scale(0.97);
+    }
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--green), #28cc0e);
+      color: #061306;
+      box-shadow: var(--shadow-glow-green);
+    }
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: 0 0 28px rgba(57, 255, 20, 0.4);
+    }
+
+    .btn-gold {
+      background: linear-gradient(135deg, var(--gold), var(--gold-dark));
+      color: #161102;
+      box-shadow: var(--shadow-glow-gold);
+    }
+
+    .btn-cyan {
+      background: linear-gradient(135deg, var(--cyan), #00a8cc);
+      color: #03151a;
+      box-shadow: var(--shadow-glow-cyan);
+    }
+
+    .btn-outline {
+      background: rgba(255, 255, 255, 0.03);
+      border-color: var(--border-subtle);
+      color: var(--text-main);
+    }
+    .btn-outline:hover:not(:disabled) {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    .btn-danger-outline {
+      background: var(--danger-dim);
+      border-color: rgba(255, 77, 109, 0.55);
+      color: #ff9eb0;
+    }
+    .btn-danger-outline:hover:not(:disabled) {
+      border-color: var(--danger);
+      color: #ffffff;
+    }
+
+    .btn-link {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      min-height: 44px;
+      width: auto;
+      padding: 6px 12px;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+    .btn-link:hover {
+      color: var(--cyan);
+    }
+
+    /* =====================================================================
+       BOOT SCREEN SPECIFIC
+    ===================================================================== */
+    .boot-log {
+      background: #070a0e;
+      border: 1px solid #1d2b3b;
+      border-radius: var(--radius-md);
+      padding: 14px;
+      min-height: 158px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--green);
+      line-height: 1.65;
+      margin-bottom: 18px;
+      word-break: break-word;
+    }
+    .boot-line {
+      margin: 0 0 4px;
+      opacity: 0;
+      transform: translateX(-4px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .boot-line.shown {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    .boot-line .ok { color: var(--cyan); font-weight: 700; }
+    .boot-line .gold { color: var(--gold); font-weight: 700; }
+
+    .cursor {
+      display: inline-block;
+      width: 8px;
+      height: 14px;
+      background: var(--green);
+      vertical-align: middle;
+      margin-left: 3px;
+      animation: blink 0.9s steps(1) infinite;
+    }
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+
+    .boot-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* =====================================================================
+       STAGE 1: BREADBOARD WIRE MINI-GAME
+    ===================================================================== */
+    .board-wrap {
+      background: #080c12;
+      border: 1px solid #1e2c3e;
+      border-radius: var(--radius-md);
+      padding: 10px;
+      margin-bottom: 14px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .wire-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .wire-trace {
+      stroke-dasharray: 260;
+      stroke-dashoffset: 260;
+      transition: stroke-dashoffset 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+      opacity: 0.15;
+    }
+    .wire-trace.connected {
+      stroke-dashoffset: 0;
+      opacity: 1;
+    }
+
+    .status-toast {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      padding: 11px 13px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background: #0c121b;
+      color: var(--text-main);
+      margin-bottom: 14px;
+      min-height: 50px;
+      display: flex;
+      align-items: center;
+      transition: all 0.2s ease;
+    }
+    .status-toast.error {
+      border-color: rgba(255, 77, 109, 0.65);
+      background: var(--danger-dim);
+      color: #ffd1da;
+    }
+    .status-toast.success {
+      border-color: rgba(57, 255, 20, 0.6);
+      background: var(--green-dim);
+      color: #d7ffd0;
+    }
+    .status-toast.info {
+      border-color: rgba(0, 229, 255, 0.45);
+      background: var(--cyan-dim);
+      color: #cff9ff;
+    }
+
+    .wire-btn-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .wire-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      min-height: 50px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-panel-elevated);
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .wire-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+    .wire-btn .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      display: inline-block;
+      margin-right: 10px;
+      vertical-align: middle;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+    .wire-btn .left {
+      display: flex;
+      align-items: center;
+    }
+    .wire-btn .state-tag {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .wire-btn.connected {
+      border-color: var(--green);
+      background: rgba(57, 255, 20, 0.1);
+      color: var(--green);
+    }
+    .wire-btn.connected .state-tag {
+      color: var(--green);
+    }
+
+    /* =====================================================================
+       STAGE 2: CAESAR SHIFT PUZZLE
+    ===================================================================== */
+    .cipher-display {
+      background: #070b10;
+      border: 1px solid #223246;
+      border-radius: var(--radius-md);
+      padding: 22px 12px;
+      text-align: center;
+      margin-bottom: 16px;
+      transition: all 0.3s ease;
+    }
+    .cipher-display.unlocked {
+      border-color: var(--gold);
+      box-shadow: var(--shadow-glow-gold);
+      background: radial-gradient(circle at center, rgba(245, 197, 66, 0.14), #070b10 75%);
+    }
+
+    .cipher-caption {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .letter-boxes {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .letter-box {
+      width: 58px;
+      height: 66px;
+      border-radius: var(--radius-md);
+      border: 1px solid rgba(0, 229, 255, 0.4);
+      background: rgba(0, 229, 255, 0.07);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 2rem;
+      font-weight: 800;
+      color: var(--cyan);
+      text-shadow: 0 0 12px rgba(0, 229, 255, 0.45);
+      transition: all 0.22s ease;
+    }
+    .cipher-display.unlocked .letter-box {
+      border-color: var(--gold);
+      background: rgba(245, 197, 66, 0.16);
+      color: var(--gold);
+      text-shadow: 0 0 16px rgba(245, 197, 66, 0.65);
+      transform: translateY(-2px);
+    }
+
+    .slider-panel {
+      background: #0c121b;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .slider-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      margin-bottom: 12px;
+    }
+    .shift-value-pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--cyan-dim);
+      color: var(--cyan);
+      border: 1px solid rgba(0, 229, 255, 0.4);
+      font-weight: 700;
+    }
+
+    .slider-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .step-btn {
+      width: 46px;
+      height: 46px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-panel-elevated);
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 1.25rem;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .step-btn:active {
+      transform: scale(0.94);
+      border-color: var(--cyan);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: #1e2c3e;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--cyan);
+      border: 3px solid #0b0f14;
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.65);
+      cursor: pointer;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--cyan);
+      border: 3px solid #0b0f14;
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.65);
+      cursor: pointer;
+    }
+
+    .hint-box {
+      display: none;
+      margin-top: 8px;
+      margin-bottom: 12px;
+      padding: 11px 13px;
+      border-radius: var(--radius-md);
+      background: var(--gold-dim);
+      border: 1px solid rgba(245, 197, 66, 0.45);
+      color: #fde9a6;
+      font-size: 0.85rem;
+    }
+    .hint-box.open {
+      display: block;
+    }
+
+    /* =====================================================================
+       FINAL STAGE: BIRTHDAY CELEBRATION
+    ===================================================================== */
+    .hero-center {
+      text-align: center;
+      margin-bottom: 18px;
+    }
+    .hero-title {
+      font-size: 1.7rem;
+      font-weight: 800;
+      color: var(--gold);
+      text-shadow: 0 0 18px rgba(245, 197, 66, 0.35);
+      margin-bottom: 6px;
+    }
+    .hero-subtitle {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--cyan);
+      margin: 0;
+    }
+
+    .message-terminal {
+      background: #070b10;
+      border: 1px solid rgba(57, 255, 20, 0.45);
+      box-shadow: 0 0 18px rgba(57, 255, 20, 0.12);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      margin-bottom: 18px;
+      position: relative;
+    }
+    .message-terminal-label {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--green);
+      margin-bottom: 10px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .message-body {
+      font-size: 0.96rem;
+      line-height: 1.65;
+      color: var(--text-main);
+      white-space: pre-line;
+      margin: 0 0 14px;
+    }
+    .message-sig {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      color: var(--gold);
+      font-weight: 700;
+      text-align: right;
+      margin: 0;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .stat-card {
+      background: #0d141f;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      text-align: center;
+    }
+    .stat-label {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+    .stat-value {
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--green);
+    }
+    .stat-card.gold .stat-value { color: var(--gold); }
+    .stat-card.cyan .stat-value { color: var(--cyan); }
+
+    .final-actions {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    @media (min-width: 440px) {
+      .final-actions {
+        grid-template-columns: 1fr 1fr;
+      }
+      .terminal-body {
+        padding: 24px 22px 26px;
+      }
+    }
+
+    .footer-note {
+      text-align: center;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Subtle CRT scanlines and full-screen confetti canvas -->
+  <div class="scanlines" aria-hidden="true"></div>
+  <div class="spark-flash" id="spark-flash" aria-hidden="true"></div>
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <main class="app-container" id="app-shell">
+    <!-- Top Progress Indicator (3 steps) -->
+    <nav class="progress-bar-wrap" aria-label="Decryption progress">
+      <span class="progress-label">PATCH_v2.0</span>
+      <div class="progress-steps">
+        <div class="step-pill active" id="pill-1"><span class="dot"></span>Boot</div>
+        <div class="step-pill" id="pill-2"><span class="dot"></span>Wires</div>
+        <div class="step-pill" id="pill-3"><span class="dot"></span>Cipher</div>
+      </div>
+    </nav>
+
+    <!-- ===================================================================
+         SCREEN 0: BOOT / WELCOME ("PATCH NOTES")
+    ==================================================================== -->
+    <section class="terminal-card visible" id="screen-boot" aria-label="Boot sequence">
+      <div class="terminal-header">
+        <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+        <span class="terminal-title">root@dojang:~/birthday_patch</span>
+      </div>
+      <div class="terminal-body">
+        <div class="belt-badge-wrap">
+          <!-- Minimalist 2nd-Degree Black Belt SVG with 2 metallic gold dan stripes -->
+          <svg width="210" height="58" viewBox="0 0 210 58" role="img" aria-label="2nd degree black belt badge with two gold stripes">
+            <defs>
+              <linearGradient id="goldBar" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#ffe680" />
+                <stop offset="50%" stop-color="#f5c542" />
+                <stop offset="100%" stop-color="#b8860b" />
+              </linearGradient>
+              <linearGradient id="beltCloth" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#22272e" />
+                <stop offset="50%" stop-color="#111418" />
+                <stop offset="100%" stop-color="#050608" />
+              </linearGradient>
+            </defs>
+            <!-- Main belt strap -->
+            <rect x="6" y="14" width="198" height="30" rx="6" fill="url(#beltCloth)" stroke="#384454" stroke-width="1.5" />
+            <!-- Subtle stitching lines -->
+            <line x1="12" y1="20" x2="198" y2="20" stroke="#2d3748" stroke-width="1" stroke-dasharray="4 3" />
+            <line x1="12" y1="38" x2="198" y2="38" stroke="#2d3748" stroke-width="1" stroke-dasharray="4 3" />
+            <!-- Two crisp metallic gold dan stripes -->
+            <rect x="148" y="14" width="12" height="30" fill="url(#goldBar)" />
+            <rect x="168" y="14" width="12" height="30" fill="url(#goldBar)" />
+            <!-- Center knot accent -->
+            <rect x="86" y="9" width="38" height="40" rx="6" fill="#171b21" stroke="#f5c542" stroke-width="1.4" />
+            <text x="105" y="33" text-anchor="middle" fill="#f5c542" font-family="ui-monospace, monospace" font-size="11" font-weight="700">2ND</text>
+          </svg>
+        </div>
+
+        <h1 style="text-align: center;">Patch Notes: v2.0</h1>
+        <p class="subtitle" style="text-align: center;">
+          Delayed deployment, extra encryption, zero phishing guaranteed.
+        </p>
+
+        <div class="boot-log" id="boot-log" aria-live="polite"></div>
+
+        <div class="boot-actions">
+          <button class="btn btn-primary" id="btn-start" type="button">
+            ▶ START DECRYPTION
+          </button>
+          <button class="btn-link" id="btn-skip-boot" type="button">
+            Skip animation →
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SCREEN 1: STAGE 1 — "WIRE IT UP (WITHOUT FRYING THE BOARD)"
+    ==================================================================== -->
+    <section class="terminal-card" id="screen-wires" aria-label="Mission 1: Wire connection mini-game">
+      <div class="terminal-header">
+        <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+        <span class="terminal-title">mission_01_breadboard.sh</span>
+      </div>
+      <div class="terminal-body">
+        <span class="mono-badge">⚡ STAGE 1 OF 2</span>
+        <h2>Wire It Up (Without Frying the Board)</h2>
+        <p class="subtitle">
+          Mission 1: Connect the wires without letting the magic smoke out, <span data-bind="nickname">Meli</span>.
+        </p>
+
+        <!-- Inline SVG Breadboard / Circuit Board -->
+        <div class="board-wrap">
+          <svg class="wire-svg" viewBox="0 0 360 190" role="img" aria-label="Interactive circuit board with GND, DATA, and 5V PWR terminals">
+            <!-- PCB Background -->
+            <rect x="10" y="12" width="340" height="166" rx="14" fill="#0d1a1f" stroke="#24404d" stroke-width="2" />
+            <!-- Decorative PCB grid dots -->
+            <g fill="#1c3540">
+              <circle cx="34" cy="36" r="2.2" /><circle cx="56" cy="36" r="2.2" /><circle cx="78" cy="36" r="2.2" />
+              <circle cx="34" cy="154" r="2.2" /><circle cx="56" cy="154" r="2.2" /><circle cx="78" cy="154" r="2.2" />
+              <circle cx="282" cy="36" r="2.2" /><circle cx="304" cy="36" r="2.2" /><circle cx="326" cy="36" r="2.2" />
+              <circle cx="282" cy="154" r="2.2" /><circle cx="304" cy="154" r="2.2" /><circle cx="326" cy="154" r="2.2" />
+            </g>
+
+            <!-- Left Source Header -->
+            <rect x="26" y="48" width="66" height="94" rx="8" fill="#121d26" stroke="#33485e" stroke-width="1.5" />
+            <text x="59" y="42" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="9" font-weight="700">SUPPLY</text>
+
+            <!-- Right Chip / MCU -->
+            <rect x="242" y="40" width="90" height="110" rx="10" fill="#14181e" stroke="#f5c542" stroke-width="1.8" />
+            <text x="287" y="88" text-anchor="middle" fill="#f5c542" font-family="ui-monospace, monospace" font-size="11" font-weight="700">MELI-CHIP</text>
+            <text x="287" y="104" text-anchor="middle" fill="#39ff14" font-family="ui-monospace, monospace" font-size="9" id="chip-status">STANDBY</text>
+
+            <!-- Unconnected dim guide paths -->
+            <path d="M 92 66 C 145 66, 185 66, 242 66" fill="none" stroke="#3a4554" stroke-width="5" stroke-linecap="round" stroke-dasharray="6 6" />
+            <path d="M 92 95 C 145 95, 185 95, 242 95" fill="none" stroke="#1f4954" stroke-width="5" stroke-linecap="round" stroke-dasharray="6 6" />
+            <path d="M 92 124 C 145 124, 185 124, 242 124" fill="none" stroke="#5c4616" stroke-width="5" stroke-linecap="round" stroke-dasharray="6 6" />
+
+            <!-- Active glowing wire traces -->
+            <path id="trace-gnd" class="wire-trace" d="M 92 66 C 145 66, 185 66, 242 66" fill="none" stroke="#94a3b8" stroke-width="6" stroke-linecap="round" />
+            <path id="trace-data" class="wire-trace" d="M 92 95 C 145 95, 185 95, 242 95" fill="none" stroke="#00e5ff" stroke-width="6" stroke-linecap="round" />
+            <path id="trace-pwr" class="wire-trace" d="M 92 124 C 145 124, 185 124, 242 124" fill="none" stroke="#f5c542" stroke-width="6" stroke-linecap="round" />
+
+            <!-- Left Terminal Pins + Labels -->
+            <circle cx="92" cy="66" r="7" fill="#0b0f14" stroke="#94a3b8" stroke-width="2.5" />
+            <text x="58" y="70" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="10" font-weight="700">GND</text>
+
+            <circle cx="92" cy="95" r="7" fill="#0b0f14" stroke="#00e5ff" stroke-width="2.5" />
+            <text x="58" y="99" text-anchor="middle" fill="#00e5ff" font-family="ui-monospace, monospace" font-size="10" font-weight="700">DATA</text>
+
+            <circle cx="92" cy="124" r="7" fill="#0b0f14" stroke="#f5c542" stroke-width="2.5" />
+            <text x="58" y="128" text-anchor="middle" fill="#f5c542" font-family="ui-monospace, monospace" font-size="10" font-weight="700">5V PWR</text>
+
+            <!-- Right Terminal Pins -->
+            <circle id="pin-gnd" cx="242" cy="66" r="7" fill="#0b0f14" stroke="#475569" stroke-width="2.5" />
+            <circle id="pin-data" cx="242" cy="95" r="7" fill="#0b0f14" stroke="#475569" stroke-width="2.5" />
+            <circle id="pin-pwr" cx="242" cy="124" r="7" fill="#0b0f14" stroke="#475569" stroke-width="2.5" />
+
+            <!-- Comic spark burst SVG (hidden unless triggered) -->
+            <g id="svg-sparks" opacity="0" style="transition: opacity 0.15s ease;">
+              <polygon points="168,54 176,78 202,70 183,90 205,108 177,104 168,132 157,104 132,110 150,90 130,72 156,78" fill="#f5c542" stroke="#ff4d6d" stroke-width="2.5" />
+              <text x="168" y="96" text-anchor="middle" fill="#0b0f14" font-family="ui-monospace, monospace" font-size="11" font-weight="900">BZZT!</text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="status-toast info" id="wire-status" aria-live="polite">
+          Hint: Always ground first! Order: GND → DATA → 5V PWR.
+        </div>
+
+        <div class="wire-btn-grid">
+          <button class="wire-btn" id="btn-wire-gnd" type="button">
+            <span class="left"><span class="swatch" style="background:#1e293b;"></span>1. Connect GND (Black Wire)</span>
+            <span class="state-tag" id="tag-gnd">OPEN</span>
+          </button>
+          <button class="wire-btn" id="btn-wire-data" type="button">
+            <span class="left"><span class="swatch" style="background:#00e5ff;"></span>2. Connect DATA (Cyan Wire)</span>
+            <span class="state-tag" id="tag-data">OPEN</span>
+          </button>
+          <button class="wire-btn" id="btn-wire-pwr" type="button">
+            <span class="left"><span class="swatch" style="background:#f5c542;"></span>3. Connect 5V PWR (Gold/Red)</span>
+            <span class="state-tag" id="tag-pwr">OPEN</span>
+          </button>
+          <button class="btn btn-danger-outline" id="btn-wire-all" type="button">
+            ⚠ Just plug it all in at once
+          </button>
+        </div>
+
+        <button class="btn btn-primary" id="btn-to-cipher" type="button" style="display: none;">
+          CONTINUE TO STAGE 2 →
+        </button>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SCREEN 2: STAGE 2 — "CAESAR SHIFT TERMINAL LOCK"
+    ==================================================================== -->
+    <section class="terminal-card" id="screen-cipher" aria-label="Mission 2: Caesar shift cipher puzzle">
+      <div class="terminal-header">
+        <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+        <span class="terminal-title">mission_02_firewall.py</span>
+      </div>
+      <div class="terminal-body">
+        <span class="mono-badge">🔐 STAGE 2 OF 2</span>
+        <h2>Break the Firewall (Shift Cipher)</h2>
+        <p class="subtitle">
+          Slide the Shift Key until the encoded word reveals the unlock passphrase.
+        </p>
+
+        <div class="cipher-display" id="cipher-display">
+          <div class="cipher-caption" id="cipher-caption">Encoded String: OGNK</div>
+          <div class="letter-boxes" id="letter-boxes" aria-live="polite">
+            <div class="letter-box">O</div>
+            <div class="letter-box">G</div>
+            <div class="letter-box">N</div>
+            <div class="letter-box">K</div>
+          </div>
+        </div>
+
+        <div class="slider-panel">
+          <div class="slider-header">
+            <label for="shift-slider">SHIFT KEY</label>
+            <span class="shift-value-pill" id="shift-value">0</span>
+          </div>
+          <div class="slider-controls">
+            <button class="step-btn" id="btn-shift-minus" type="button" aria-label="Decrease shift key">−</button>
+            <input type="range" id="shift-slider" min="-5" max="5" step="1" value="0" />
+            <button class="step-btn" id="btn-shift-plus" type="button" aria-label="Increase shift key">+</button>
+          </div>
+        </div>
+
+        <div class="status-toast info" id="cipher-status" aria-live="polite">
+          Firewall locked. Try shifting the letters!
+        </div>
+
+        <button class="btn btn-outline" id="btn-toggle-hint" type="button" style="margin-bottom: 10px;">
+          💡 Need a hint?
+        </button>
+        <div class="hint-box" id="hint-box">
+          Try shifting backward by 2 (hint: check your card if there's a clue, or think of a 4-letter nickname!).
+        </div>
+
+        <button class="btn btn-gold" id="btn-open-message" type="button" style="display: none;">
+          🎉 OPEN BIRTHDAY MESSAGE
+        </button>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SCREEN 3: FINAL — UNLOCKED BIRTHDAY CELEBRATION
+    ==================================================================== -->
+    <section class="terminal-card" id="screen-final" aria-label="Belated birthday celebration">
+      <div class="terminal-header">
+        <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+        <span class="terminal-title">message_decrypted.txt</span>
+      </div>
+      <div class="terminal-body">
+        <div class="hero-center">
+          <div class="belt-badge-wrap" style="margin-top: 2px; margin-bottom: 12px;">
+            <svg width="200" height="54" viewBox="0 0 210 58" role="img" aria-label="2nd degree black belt celebration badge">
+              <defs>
+                <linearGradient id="goldBarFinal" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#fff0a6" />
+                  <stop offset="50%" stop-color="#f5c542" />
+                  <stop offset="100%" stop-color="#b8860b" />
+                </linearGradient>
+              </defs>
+              <rect x="6" y="14" width="198" height="30" rx="6" fill="#10141a" stroke="#f5c542" stroke-width="1.6" />
+              <line x1="12" y1="20" x2="198" y2="20" stroke="#334155" stroke-width="1" stroke-dasharray="4 3" />
+              <line x1="12" y1="38" x2="198" y2="38" stroke="#334155" stroke-width="1" stroke-dasharray="4 3" />
+              <rect x="148" y="14" width="12" height="30" fill="url(#goldBarFinal)" />
+              <rect x="168" y="14" width="12" height="30" fill="url(#goldBarFinal)" />
+              <rect x="86" y="9" width="38" height="40" rx="6" fill="#181d25" stroke="#39ff14" stroke-width="1.5" />
+              <text x="105" y="33" text-anchor="middle" fill="#39ff14" font-family="ui-monospace, monospace" font-size="11" font-weight="700">2ND</text>
+            </svg>
+          </div>
+          <h1 class="hero-title">Happy (Belated) Birthday, <span data-bind="nickname">Meli</span>!</h1>
+          <p class="hero-subtitle">Patch v2.0 Deployed — 2nd Dan &amp; Camp Legend</p>
+        </div>
+
+        <div class="message-terminal">
+          <div class="message-terminal-label">&gt; decrypted_note.txt</div>
+          <p class="message-body" id="personal-message"></p>
+          <p class="message-sig" id="sender-signature"></p>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">Board Survival Rate</div>
+            <div class="stat-value">100% (Virtual)</div>
+          </div>
+          <div class="stat-card gold">
+            <div class="stat-label">Belt Rank</div>
+            <div class="stat-value">2nd Degree Black Belt</div>
+          </div>
+          <div class="stat-card cyan">
+            <div class="stat-label">Firewall Status</div>
+            <div class="stat-value">Cleared</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Camp Memory</div>
+            <div class="stat-value">Zero Smoke Certified</div>
+          </div>
+        </div>
+
+        <div class="final-actions">
+          <button class="btn btn-gold" id="btn-confetti" type="button">
+            🎊 Celebrate Again
+          </button>
+          <button class="btn btn-danger-outline" id="btn-test-spark" type="button">
+            ⚡ Test Spark Button
+          </button>
+        </div>
+
+        <div class="footer-note">
+          <button class="btn-link" id="btn-replay" type="button">
+            ↺ Replay from Start
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /* =====================================================================
+       EASY-TO-EDIT CONFIG OBJECT
+       Change any of the values below before hosting the page!
+    ===================================================================== */
+    const CONFIG = {
+      fullName: "Melina",
+      nickname: "Meli",
+      senderName: "Your Camp Buddy",
+      // Edit your personal belated birthday message right here:
+      personalMessage:
+        "Happy (slightly belated) birthday, Meli! Even though this patch deployed a little late, I wanted to make something just for you to celebrate an awesome friend.\n\n" +
+        "From homeschool life to surviving cybersecurity camp (without frying too many circuit boards!), to teaching Taekwondo as a 2nd-degree black belt, you're seriously unstoppable. Hope this next year brings you great memories, zero magic smoke, and plenty of wins both on the mat and at the keyboard!"
+    };
+
+    /* =====================================================================
+       DOM REFERENCES & STATE
+    ===================================================================== */
+    const screens = {
+      boot: document.getElementById("screen-boot"),
+      wires: document.getElementById("screen-wires"),
+      cipher: document.getElementById("screen-cipher"),
+      final: document.getElementById("screen-final")
+    };
+
+    const pills = {
+      p1: document.getElementById("pill-1"),
+      p2: document.getElementById("pill-2"),
+      p3: document.getElementById("pill-3")
+    };
+
+    const appShell = document.getElementById("app-shell");
+    const sparkFlash = document.getElementById("spark-flash");
+
+    // Populate CONFIG strings into the page
+    document.querySelectorAll('[data-bind="nickname"]').forEach((el) => {
+      el.textContent = CONFIG.nickname;
+    });
+    document.getElementById("personal-message").textContent = CONFIG.personalMessage;
+    document.getElementById("sender-signature").textContent = "— " + CONFIG.senderName;
+
+    function showScreen(name) {
+      Object.values(screens).forEach((s) => s.classList.remove("visible"));
+      screens[name].classList.add("visible");
+
+      // Update top progress indicator pills
+      [pills.p1, pills.p2, pills.p3].forEach((p) => p.classList.remove("active", "done"));
+      if (name === "boot") {
+        pills.p1.classList.add("active");
+      } else if (name === "wires") {
+        pills.p1.classList.add("done");
+        pills.p2.classList.add("active");
+      } else if (name === "cipher") {
+        pills.p1.classList.add("done");
+        pills.p2.classList.add("done");
+        pills.p3.classList.add("active");
+      } else if (name === "final") {
+        pills.p1.classList.add("done");
+        pills.p2.classList.add("done");
+        pills.p3.classList.add("done");
+      }
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function triggerComicSpark(showSvgBurst) {
+      // Screen shake + comic flash (purely playful CSS visual effect)
+      appShell.classList.remove("shaking");
+      sparkFlash.classList.remove("active");
+      void appShell.offsetWidth; // force reflow
+      appShell.classList.add("shaking");
+      sparkFlash.classList.add("active");
+
+      if (showSvgBurst) {
+        const sparks = document.getElementById("svg-sparks");
+        if (sparks) {
+          sparks.setAttribute("opacity", "1");
+          setTimeout(() => sparks.setAttribute("opacity", "0"), 650);
+        }
+      }
+    }
+
+    /* =====================================================================
+       BOOT SEQUENCE ANIMATION
+    ===================================================================== */
+    const bootLines = [
+      `> initializing birthday_patch_v2.0.exe...`,
+      `> verifying target: ${CONFIG.fullName} ("${CONFIG.nickname}")... <span class="ok">OK</span>`,
+      `> checking rank: 2nd Degree Black Belt [ || ]... <span class="gold">CONFIRMED</span>`,
+      `> deployment status: slightly delayed (worth the wait)`,
+      `> security scan: 100% safe <span class="ok">(totally not phishing)</span>`
+    ];
+
+    const bootLogEl = document.getElementById("boot-log");
+    let bootTimers = [];
+
+    function runBootSequence() {
+      bootTimers.forEach((t) => clearTimeout(t));
+      bootTimers = [];
+      bootLogEl.innerHTML = "";
+
+      bootLines.forEach((line, idx) => {
+        const t = setTimeout(() => {
+          const p = document.createElement("p");
+          p.className = "boot-line";
+          p.innerHTML = line + (idx === bootLines.length - 1 ? '<span class="cursor"></span>' : "");
+          bootLogEl.appendChild(p);
+          requestAnimationFrame(() => p.classList.add("shown"));
+        }, idx * 480);
+        bootTimers.push(t);
+      });
+    }
+
+    document.getElementById("btn-start").addEventListener("click", () => {
+      showScreen("wires");
+    });
+
+    document.getElementById("btn-skip-boot").addEventListener("click", () => {
+      bootTimers.forEach((t) => clearTimeout(t));
+      showScreen("wires");
+    });
+
+    /* =====================================================================
+       STAGE 1: WIRE IT UP MINI-GAME
+    ===================================================================== */
+    let wireStep = 0; // 0 = expect GND, 1 = expect DATA, 2 = expect PWR, 3 = done
+    let errorCount = 0;
+
+    const funnyErrors = [
+      "BZZT! Virtual magic smoke detected! Good thing it's just HTML—hint: always ground first (GND → DATA → 5V)!",
+      "WHOA! Camp flashback unlocked! Resetting the virtual breaker—try connecting GND first!",
+      "Nice try! That circuit board just flinched. Ground (GND), then DATA, then 5V PWR!"
+    ];
+
+    const wireStatus = document.getElementById("wire-status");
+    const chipStatus = document.getElementById("chip-status");
+    const btnToCipher = document.getElementById("btn-to-cipher");
+
+    const wireBtns = {
+      gnd: document.getElementById("btn-wire-gnd"),
+      data: document.getElementById("btn-wire-data"),
+      pwr: document.getElementById("btn-wire-pwr")
+    };
+
+    const wireTags = {
+      gnd: document.getElementById("tag-gnd"),
+      data: document.getElementById("tag-data"),
+      pwr: document.getElementById("tag-pwr")
+    };
+
+    const wireTraces = {
+      gnd: document.getElementById("trace-gnd"),
+      data: document.getElementById("trace-data"),
+      pwr: document.getElementById("trace-pwr")
+    };
+
+    const wirePins = {
+      gnd: document.getElementById("pin-gnd"),
+      data: document.getElementById("pin-data"),
+      pwr: document.getElementById("pin-pwr")
+    };
+
+    function resetWires() {
+      wireStep = 0;
+      ["gnd", "data", "pwr"].forEach((k) => {
+        wireBtns[k].classList.remove("connected");
+        wireBtns[k].disabled = false;
+        wireTags[k].textContent = "OPEN";
+        wireTraces[k].classList.remove("connected");
+        wirePins[k].setAttribute("fill", "#0b0f14");
+        wirePins[k].setAttribute("stroke", "#475569");
+      });
+      chipStatus.textContent = "STANDBY";
+      chipStatus.setAttribute("fill", "#39ff14");
+      btnToCipher.style.display = "none";
+      wireStatus.className = "status-toast info";
+      wireStatus.textContent = "Hint: Always ground first! Order: GND → DATA → 5V PWR.";
+    }
+
+    function handleWireError(customMsg) {
+      triggerComicSpark(true);
+      const msg = customMsg || funnyErrors[errorCount % funnyErrors.length];
+      errorCount++;
+      wireStatus.className = "status-toast error";
+      wireStatus.textContent = msg;
+      chipStatus.textContent = "SMOKE?!";
+      chipStatus.setAttribute("fill", "#ff4d6d");
+      setTimeout(() => {
+        if (wireStep < 3) {
+          chipStatus.textContent = "STANDBY";
+          chipStatus.setAttribute("fill", "#39ff14");
+        }
+      }, 900);
+    }
+
+    function handleWirePress(wire) {
+      const order = ["gnd", "data", "pwr"];
+      const expected = order[wireStep];
+
+      if (wire !== expected) {
+        handleWireError();
+        return;
+      }
+
+      // Correct wire connected!
+      wireBtns[wire].classList.add("connected");
+      wireBtns[wire].disabled = true;
+      wireTags[wire].textContent = "LINKED ✓";
+      wireTraces[wire].classList.add("connected");
+      wirePins[wire].setAttribute("fill", wire === "gnd" ? "#94a3b8" : wire === "data" ? "#00e5ff" : "#f5c542");
+      wirePins[wire].setAttribute("stroke", "#ffffff");
+      wireStep++;
+
+      if (wireStep === 1) {
+        wireStatus.className = "status-toast info";
+        wireStatus.textContent = "Nice! GND is secure. Next up: connect DATA (Cyan Wire).";
+      } else if (wireStep === 2) {
+        wireStatus.className = "status-toast info";
+        wireStatus.textContent = "Clean connection! Now bring it home with 5V PWR (Gold/Red).";
+      } else if (wireStep === 3) {
+        wireStatus.className = "status-toast success";
+        wireStatus.textContent = "Zero circuit boards fried! That's officially a new camp record.";
+        chipStatus.textContent = "ONLINE ✓";
+        chipStatus.setAttribute("fill", "#f5c542");
+        btnToCipher.style.display = "inline-flex";
+      }
+    }
+
+    wireBtns.gnd.addEventListener("click", () => handleWirePress("gnd"));
+    wireBtns.data.addEventListener("click", () => handleWirePress("data"));
+    wireBtns.pwr.addEventListener("click", () => handleWirePress("pwr"));
+
+    document.getElementById("btn-wire-all").addEventListener("click", () => {
+      handleWireError("BZZT! Classic camp move! Virtual magic smoke detected—no plugging everything in at once! Try GND → DATA → 5V PWR.");
+    });
+
+    btnToCipher.addEventListener("click", () => {
+      showScreen("cipher");
+    });
+
+    /* =====================================================================
+       STAGE 2: CAESAR SHIFT TERMINAL LOCK
+    ===================================================================== */
+    const ENCODED_WORD = "OGNK"; // "MELI" shifted forward by +2
+    const TARGET_WORD = "MELI";
+
+    const shiftSlider = document.getElementById("shift-slider");
+    const shiftValue = document.getElementById("shift-value");
+    const letterBoxes = document.getElementById("letter-boxes");
+    const cipherDisplay = document.getElementById("cipher-display");
+    const cipherCaption = document.getElementById("cipher-caption");
+    const cipherStatus = document.getElementById("cipher-status");
+    const btnOpenMessage = document.getElementById("btn-open-message");
+    const hintBox = document.getElementById("hint-box");
+
+    function caesarShift(text, shift) {
+      return text
+        .split("")
+        .map((ch) => {
+          const code = ch.charCodeAt(0);
+          if (code >= 65 && code <= 90) {
+            return String.fromCharCode((((code - 65 + shift) % 26) + 26) % 26 + 65);
+          }
+          return ch;
+        })
+        .join("");
+    }
+
+    function updateCipherUI() {
+      const shift = parseInt(shiftSlider.value, 10);
+      shiftValue.textContent = shift > 0 ? `+${shift}` : `${shift}`;
+
+      const decoded = caesarShift(ENCODED_WORD, shift);
+      letterBoxes.innerHTML = "";
+      decoded.split("").forEach((ch) => {
+        const div = document.createElement("div");
+        div.className = "letter-box";
+        div.textContent = ch;
+        letterBoxes.appendChild(div);
+      });
+
+      if (decoded === TARGET_WORD) {
+        cipherDisplay.classList.add("unlocked");
+        cipherCaption.textContent = "ACCESS GRANTED: MELI";
+        cipherStatus.className = "status-toast success";
+        cipherStatus.textContent = "Firewall bypassed! Passphrase verified.";
+        btnOpenMessage.style.display = "inline-flex";
+      } else {
+        cipherDisplay.classList.remove("unlocked");
+        cipherCaption.textContent = `Encoded String: ${ENCODED_WORD}`;
+        cipherStatus.className = "status-toast info";
+        cipherStatus.textContent = "Firewall locked. Keep sliding to decode the word!";
+        btnOpenMessage.style.display = "none";
+      }
+    }
+
+    shiftSlider.addEventListener("input", updateCipherUI);
+    document.getElementById("btn-shift-minus").addEventListener("click", () => {
+      shiftSlider.value = Math.max(-5, parseInt(shiftSlider.value, 10) - 1);
+      updateCipherUI();
+    });
+    document.getElementById("btn-shift-plus").addEventListener("click", () => {
+      shiftSlider.value = Math.min(5, parseInt(shiftSlider.value, 10) + 1);
+      updateCipherUI();
+    });
+    document.getElementById("btn-toggle-hint").addEventListener("click", () => {
+      hintBox.classList.toggle("open");
+    });
+
+    btnOpenMessage.addEventListener("click", () => {
+      showScreen("final");
+      launchConfetti();
+    });
+
+    /* =====================================================================
+       FINAL STAGE: CANVAS CONFETTI & CONTROLS
+    ===================================================================== */
+    const confettiCanvas = document.getElementById("confetti-canvas");
+    const ctx = confettiCanvas.getContext("2d");
+    let confettiPieces = [];
+    let confettiRAF = null;
+
+    function resizeCanvas() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    function launchConfetti() {
+      const colors = ["#f5c542", "#39ff14", "#00e5ff", "#ffe680", "#ffffff"];
+      for (let i = 0; i < 110; i++) {
+        confettiPieces.push({
+          x: Math.random() * confettiCanvas.width,
+          y: -20 - Math.random() * 140,
+          w: 6 + Math.random() * 7,
+          h: 6 + Math.random() * 9,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          vx: (Math.random() - 0.5) * 4.2,
+          vy: 2.8 + Math.random() * 4.5,
+          rot: Math.random() * 360,
+          vrot: (Math.random() - 0.5) * 10
+        });
+      }
+
+      if (!confettiRAF) {
+        animateConfetti();
+      }
+    }
+
+    function animateConfetti() {
+      ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      confettiPieces.forEach((p) => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.rot += p.vrot;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.rot * Math.PI) / 180);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      });
+
+      confettiPieces = confettiPieces.filter((p) => p.y < confettiCanvas.height + 30);
+
+      if (confettiPieces.length > 0) {
+        confettiRAF = requestAnimationFrame(animateConfetti);
+      } else {
+        confettiRAF = null;
+        ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      }
+    }
+
+    document.getElementById("btn-confetti").addEventListener("click", launchConfetti);
+    document.getElementById("btn-test-spark").addEventListener("click", () => {
+      triggerComicSpark(false);
+    });
+
+    document.getElementById("btn-replay").addEventListener("click", () => {
+      resetWires();
+      shiftSlider.value = 0;
+      hintBox.classList.remove("open");
+      updateCipherUI();
+      showScreen("boot");
+      runBootSequence();
+    });
+
+    // Start boot sequence on page load
+    window.addEventListener("load", () => {
+      resizeCanvas();
+      runBootSequence();
+    });
+  </script>
+</body>
+</html>
